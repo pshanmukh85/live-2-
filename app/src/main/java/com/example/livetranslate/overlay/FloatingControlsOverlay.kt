@@ -43,6 +43,7 @@ fun FloatingQuickSettingsBubble(
     val sourceLang by sessionController.sourceLang.collectAsState()
     val targetLang by sessionController.targetLang.collectAsState()
     val isOcrEnabled by sessionController.isOcrFallbackEnabled.collectAsState()
+    val isComicSfxMode by sessionController.isComicSfxMode.collectAsState()
     val isDownloading by sessionController.isDownloadingModel.collectAsState()
     val statusMessage by sessionController.statusMessage.collectAsState()
 
@@ -136,6 +137,11 @@ fun FloatingQuickSettingsBubble(
                         }
                     )
                     if (isOcrEnabled) {
+                        LanguageChip(
+                            label = "SFX",
+                            selected = isComicSfxMode,
+                            onClick = { sessionController.setComicSfxMode(!isComicSfxMode) }
+                        )
                         LanguageChip(
                             label = "Scan",
                             selected = true,

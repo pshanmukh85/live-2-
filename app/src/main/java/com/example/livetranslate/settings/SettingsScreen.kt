@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
@@ -22,6 +23,7 @@ fun SettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
+    var apiKeyDraft by remember(state.geminiApiKey) { mutableStateOf(state.geminiApiKey) }
 
     val filteredApps = remember(state.installedApps, searchQuery) {
         if (searchQuery.isBlank()) {
@@ -63,7 +65,56 @@ fun SettingsScreen(
                 }
             }
 
+            // Section 0: Comic / SFX Mode (Gemini 2.5 Flash Vision)
             item {
+                Text("Comic / SFX Mode (Gemini Vision)", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Enable Stylized SFX OCR", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "Uses Gemini 2.5 Flash Vision in OCR mode to catch brush-stroke Korean/Japanese SFX (e.g., 꽈드득).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = state.comicSfxMode,
+                                onCheckedChange = { viewModel.setComicSfxMode(it) }
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = apiKeyDraft,
+                            onValueChange = { apiKeyDraft = it },
+                            label = { Text("Gemini API Key") },
+                            placeholder = { Text("AIza...") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Button(
+                            onClick = { viewModel.saveGeminiApiKey(apiKeyDraft) },
+                            enabled = apiKeyDraft.trim() != state.geminiApiKey,
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("Save API Key")
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
                 Text("Offline Language Models (~30 MB each)", style = MaterialTheme.typography.titleMedium)
             }
 

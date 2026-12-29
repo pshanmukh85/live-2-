@@ -2,6 +2,7 @@ package com.example.livetranslate.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -27,7 +28,9 @@ data class UserPreferences(
     val providerType: ProviderType = ProviderType.ML_KIT,
     val bubbleX: Int = 40,
     val bubbleY: Int = 300,
-    val excludedPackages: Set<String> = emptySet()
+    val excludedPackages: Set<String> = emptySet(),
+    val comicSfxMode: Boolean = false,
+    val geminiApiKey: String = ""
 )
 
 @Singleton
@@ -41,6 +44,8 @@ class UserPreferencesRepository @Inject constructor(
         val BUBBLE_X = intPreferencesKey("bubble_x")
         val BUBBLE_Y = intPreferencesKey("bubble_y")
         val EXCLUDED_PACKAGES = stringSetPreferencesKey("excluded_packages")
+        val COMIC_SFX_MODE = booleanPreferencesKey("comic_sfx_mode")
+        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
     }
 
     val userPreferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -58,7 +63,9 @@ class UserPreferencesRepository @Inject constructor(
                 providerType = provider,
                 bubbleX = prefs[Keys.BUBBLE_X] ?: 40,
                 bubbleY = prefs[Keys.BUBBLE_Y] ?: 300,
-                excludedPackages = prefs[Keys.EXCLUDED_PACKAGES] ?: emptySet()
+                excludedPackages = prefs[Keys.EXCLUDED_PACKAGES] ?: emptySet(),
+                comicSfxMode = prefs[Keys.COMIC_SFX_MODE] ?: false,
+                geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: ""
             )
         }
 
@@ -89,5 +96,13 @@ class UserPreferencesRepository @Inject constructor(
                 current + packageName
             }
         }
+    }
+
+    suspend fun saveComicSfxMode(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[Keys.COMIC_SFX_MODE] = enabled }
+    }
+
+    suspend fun saveGeminiApiKey(apiKey: String) {
+        dataStore.edit { prefs -> prefs[Keys.GEMINI_API_KEY] = apiKey.trim() }
     }
 }

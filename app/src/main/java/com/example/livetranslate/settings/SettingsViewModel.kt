@@ -36,6 +36,8 @@ data class SettingsUiState(
     val inProgressModels: Set<String> = emptySet(),
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val excludedPackages: Set<String> = emptySet(),
+    val comicSfxMode: Boolean = false,
+    val geminiApiKey: String = "",
     val errorMessage: String? = null
 )
 
@@ -63,6 +65,8 @@ class SettingsViewModel @Inject constructor(
             inProgressModels = inProgress,
             installedApps = apps,
             excludedPackages = prefs.excludedPackages,
+            comicSfxMode = prefs.comicSfxMode,
+            geminiApiKey = prefs.geminiApiKey,
             errorMessage = error
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
@@ -70,6 +74,14 @@ class SettingsViewModel @Inject constructor(
     init {
         refreshDownloadedModels()
         loadInstalledApps()
+    }
+
+    fun setComicSfxMode(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.saveComicSfxMode(enabled) }
+    }
+
+    fun saveGeminiApiKey(apiKey: String) {
+        viewModelScope.launch { preferencesRepository.saveGeminiApiKey(apiKey) }
     }
 
     fun refreshDownloadedModels() {

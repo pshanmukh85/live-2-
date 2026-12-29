@@ -108,6 +108,25 @@ class OverlayForegroundService : Service() {
                     }
                 }
             },
+            onDirectTranslatedBlocks = { blocks, bitmap ->
+                if (!sessionController.isActive.value) return@ScreenOcrFallbackManager
+                val enriched = blocks.map { block ->
+                    val colors = BoundingBoxColorSampler.sample(bitmap, block.bounds, pillAlpha = 255)
+                    block.copy(
+                        backgroundColor = colors.backgroundColor,
+                        textColor = colors.textColor
+                    )
+                }
+                sessionController.updateTranslatedBlocks(enriched)
+                val msg = "SFX Mode: ${enriched.size} blocks"
+                sessionController.setStatus(msg)
+                serviceScope.launch {
+                    delay(2_000L)
+                    if (sessionController.statusMessage.value == msg) {
+                        sessionController.setStatus(null)
+                    }
+                }
+            },
             onSessionStopped = {
                 sessionController.setOcrFallback(false)
                 updateNotification("Live Translate Active (Accessibility)")
@@ -117,7 +136,12 @@ class OverlayForegroundService : Service() {
         serviceScope.launch {
             sessionController.ocrScanRequests.collect {
                 if (sessionController.isActive.value && sessionController.isOcrFallbackEnabled.value) {
-                    ocrFallbackManager.triggerCleanScan(sessionController.sourceLang.value)
+                    ocrFallbackManager.triggerCleanScan(
+                        sourceLang = sessionController.sourceLang.value,
+                        targetLang = sessionController.targetLang.value,
+                        useComicSfxMode = sessionController.isComicSfxMode.value,
+                        geminiApiKey = sessionController.geminiApiKey.value
+                    )
                 }
             }
         }
@@ -154,7 +178,12 @@ class OverlayForegroundService : Service() {
 
                     serviceScope.launch {
                         delay(300L)
-                        ocrFallbackManager.triggerCleanScan(sessionController.sourceLang.value)
+                        ocrFallbackManager.triggerCleanScan(
+                        sourceLang = sessionController.sourceLang.value,
+                        targetLang = sessionController.targetLang.value,
+                        useComicSfxMode = sessionController.isComicSfxMode.value,
+                        geminiApiKey = sessionController.geminiApiKey.value
+                    )
                     }
                 }
             }

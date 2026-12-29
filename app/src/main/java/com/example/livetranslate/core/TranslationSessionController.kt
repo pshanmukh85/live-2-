@@ -43,6 +43,12 @@ class TranslationSessionController @Inject constructor(
     private val _isOcrFallbackEnabled = MutableStateFlow(false)
     val isOcrFallbackEnabled: StateFlow<Boolean> = _isOcrFallbackEnabled.asStateFlow()
 
+    private val _isComicSfxMode = MutableStateFlow(false)
+    val isComicSfxMode: StateFlow<Boolean> = _isComicSfxMode.asStateFlow()
+
+    private val _geminiApiKey = MutableStateFlow("")
+    val geminiApiKey: StateFlow<String> = _geminiApiKey.asStateFlow()
+
     private val _isDownloadingModel = MutableStateFlow(false)
     val isDownloadingModel: StateFlow<Boolean> = _isDownloadingModel.asStateFlow()
 
@@ -66,6 +72,8 @@ class TranslationSessionController @Inject constructor(
                 _providerType.value = prefs.providerType
                 _bubblePosition.value = prefs.bubbleX to prefs.bubbleY
                 _excludedPackages.value = prefs.excludedPackages
+                _isComicSfxMode.value = prefs.comicSfxMode
+                _geminiApiKey.value = prefs.geminiApiKey
             }
         }
     }
@@ -103,6 +111,21 @@ class TranslationSessionController @Inject constructor(
         _isOcrFallbackEnabled.value = enabled
         clearOverlays()
         setStatus(if (enabled) "OCR ready — tap Scan" else null)
+    }
+
+    fun setComicSfxMode(enabled: Boolean) {
+        _isComicSfxMode.value = enabled
+        scope.launch { preferencesRepository.saveComicSfxMode(enabled) }
+        if (enabled && _geminiApiKey.value.isBlank()) {
+            setStatus("SFX Mode on — add Gemini API key in Settings")
+        } else {
+            setStatus(if (enabled) "SFX Mode (Gemini Vision) ON" else "ML Kit OCR Mode")
+        }
+    }
+
+    fun setGeminiApiKey(apiKey: String) {
+        _geminiApiKey.value = apiKey.trim()
+        scope.launch { preferencesRepository.saveGeminiApiKey(apiKey) }
     }
 
     fun setDownloadingModel(downloading: Boolean) {

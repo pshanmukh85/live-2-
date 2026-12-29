@@ -51,3 +51,12 @@
 
 -dontwarn dagger.hilt.**
 -dontwarn javax.inject.**
+
+# Keep Gemini Vision OCR DTOs
+-keep,includedescriptorclasses class com.example.livetranslate.ocr.**$$serializer { *; }
+-keepclassmembers class com.example.livetranslate.ocr.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.livetranslate.ocr.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
