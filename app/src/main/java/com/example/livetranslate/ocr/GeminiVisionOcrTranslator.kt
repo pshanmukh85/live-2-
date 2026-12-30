@@ -9,9 +9,10 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.parameter
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -27,7 +28,19 @@ import kotlin.math.roundToInt
 @Serializable
 private data class GeminiRequest(
     val contents: List<GeminiContent>,
+    val safetySettings: List<GeminiSafetySetting> = listOf(
+        GeminiSafetySetting("HARM_CATEGORY_HARASSMENT", "BLOCK_NONE"),
+        GeminiSafetySetting("HARM_CATEGORY_HATE_SPEECH", "BLOCK_NONE"),
+        GeminiSafetySetting("HARM_CATEGORY_SEXUALLY_EXPLICIT", "BLOCK_NONE"),
+        GeminiSafetySetting("HARM_CATEGORY_DANGEROUS_CONTENT", "BLOCK_NONE")
+    ),
     val generationConfig: GeminiGenerationConfig = GeminiGenerationConfig()
+)
+
+@Serializable
+private data class GeminiSafetySetting(
+    val category: String,
+    val threshold: String
 )
 
 @Serializable
@@ -60,26 +73,24 @@ private data class GeminiResponse(
 
 @Serializable
 private data class GeminiCandidate(
-    val content: GeminiContent? = null
+    val content: GeminiContent? = null,
+    val finishReason: String? = null
 )
 
 @Serializable
 private data class GeminiDetectedBlock(
     val original: String = "",
     val translated: String = "",
-    @SerialName("box_2d") val box2d: List<Int> = emptyList()
+    @SerialName("box_2d") val box2d: List<Double> = emptyList()
 )
 
-/**
- * Comic/SFX Vision OCR + Translation powered by Gemini 2.5 Flash.
- * Catches stylized brush-stroke Korean/Japanese/Chinese SFX (e.g., "꽈드득...", "화르르르", "쏴아아")
- * and returns normalized [ymin, xmin, ymax, xmax] bounding boxes in a single pass.
- */
 class GeminiVisionOcrTranslator {
 
     private val jsonParser = Json {
         ignoreUnknownKeys = true
         isLenient = true
+        encodeDefaults = true
+        explicitNulls = false
     }
 
     private val httpClient = HttpClient(OkHttp) {
@@ -87,9 +98,9 @@ class GeminiVisionOcrTranslator {
             json(jsonParser)
         }
         install(HttpTimeout) {
-            requestTimeoutMillis = 15_000L
-            connectTimeoutMillis = 5_000L
-            socketTimeoutMillis = 15_000L
+            requestTimeoutMillis = 25_000L
+            connectTimeoutMillis = 8_000L
+            socketTimeoutMillis = 25_000L
         }
     }
 
@@ -128,41 +139,45 @@ class GeminiVisionOcrTranslator {
         val response = httpClient.post(
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
         ) {
-            parameter("key", apiKey)
+            header("x-goog-api-key", apiKey.trim())
             contentType(ContentType.Application.Json)
             setBody(request)
         }
 
         if (!response.status.isSuccess()) {
-            throw IllegalStateException("Gemini HTTP ${response.status.value}")
+            val errBody = runCatching { response.bodyAsText() }.getOrDefault("")
+            val hint = when (response.status.value) {
+                400 -> "Bad key/request"
+                403 -> "Key forbidden"
+                404 -> "Model not found"
+                429 -> "Rate limit/quota"
+                else -> errBody.take(40)
+            }
+            throw IllegalStateException("HTTP ${response.status.value} ($hint)")
         }
 
-        val rawText = response.body<GeminiResponse>()
-            .candidates.firstOrNull()
-            ?.content?.parts?.firstOrNull()?.text
-            ?.trim()
-            ?.removePrefix("```json")
-            ?.removePrefix("```")
-            ?.removeSuffix("```")
-            ?.trim()
-            ?: return@withContext emptyList()
+        val parsed = response.body<GeminiResponse>()
+        val candidate = parsed.candidates.firstOrNull()
+        val rawText = candidate?.content?.parts?.firstOrNull()?.text?.trim()
+            ?: throw IllegalStateException("Empty response (${candidate?.finishReason ?: "no candidates"})")
 
-        val detected = jsonParser.decodeFromString<List<GeminiDetectedBlock>>(rawText)
+        val jsonArrayText = extractJsonArray(rawText)
+        val detected = jsonParser.decodeFromString<List<GeminiDetectedBlock>>(jsonArrayText)
         val width = bitmap.width
         val height = bitmap.height
 
         detected.mapNotNull { item ->
             if (item.translated.isBlank() || item.box2d.size != 4) return@mapNotNull null
-            val ymin = item.box2d[0].coerceIn(0, 1000)
-            val xmin = item.box2d[1].coerceIn(0, 1000)
-            val ymax = item.box2d[2].coerceIn(0, 1000)
-            val xmax = item.box2d[3].coerceIn(0, 1000)
+            val ymin = item.box2d[0].coerceIn(0.0, 1000.0)
+            val xmin = item.box2d[1].coerceIn(0.0, 1000.0)
+            val ymax = item.box2d[2].coerceIn(0.0, 1000.0)
+            val xmax = item.box2d[3].coerceIn(0.0, 1000.0)
 
             val bounds = TextBounds(
-                left = (xmin / 1000f * width).roundToInt(),
-                top = (ymin / 1000f * height).roundToInt(),
-                right = (xmax / 1000f * width).roundToInt(),
-                bottom = (ymax / 1000f * height).roundToInt()
+                left = (xmin / 1000.0 * width).roundToInt(),
+                top = (ymin / 1000.0 * height).roundToInt(),
+                right = (xmax / 1000.0 * width).roundToInt(),
+                bottom = (ymax / 1000.0 * height).roundToInt()
             )
             if (bounds.isEmpty || bounds.width < 12 || bounds.height < 12) return@mapNotNull null
 
@@ -175,8 +190,19 @@ class GeminiVisionOcrTranslator {
         }
     }
 
+    private fun extractJsonArray(raw: String): String {
+        val cleaned = raw
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val start = cleaned.indexOf('[')
+        val end = cleaned.lastIndexOf(']')
+        return if (start != -1 && end > start) cleaned.substring(start, end + 1) else cleaned
+    }
+
     private fun encodeBitmapToBase64Jpeg(bitmap: Bitmap): String {
-        val maxDim = 1080
+        val maxDim = 960
         val scale = if (bitmap.width > maxDim || bitmap.height > maxDim) {
             maxDim.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat()
         } else {
@@ -195,7 +221,7 @@ class GeminiVisionOcrTranslator {
 
         val out = ByteArrayOutputStream()
         try {
-            target.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            target.compress(Bitmap.CompressFormat.JPEG, 80, out)
         } finally {
             if (target !== bitmap) target.recycle()
         }
