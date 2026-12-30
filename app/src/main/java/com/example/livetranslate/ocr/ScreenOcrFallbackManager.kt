@@ -209,7 +209,8 @@ class ScreenOcrFallbackManager(
                                 return@launch
                             }
                         } else {
-                            onStatusUpdate("Gemini failed, falling back to ML Kit...")
+                            val err = geminiResult.exceptionOrNull()?.message?.take(45) ?: "unknown"
+                            onStatusUpdate("Gemini: $err (using ML Kit)")
                         }
                     }
                 }
