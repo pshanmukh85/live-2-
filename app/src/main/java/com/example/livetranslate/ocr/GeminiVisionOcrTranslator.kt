@@ -62,7 +62,6 @@ private data class GeminiInlineData(
 
 @Serializable
 private data class GeminiGenerationConfig(
-    val temperature: Float = 0.1f,
     @SerialName("responseMimeType") val responseMimeType: String = "application/json"
 )
 
